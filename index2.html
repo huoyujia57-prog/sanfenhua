@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PPL 专属三分化训练</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .modal-enter { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .fade-enter { animation: fadeIn 0.2s ease-out forwards; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes bounce-toast { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -10px); } }
+        .animate-bounce-toast { animation: bounce-toast 2s infinite ease-in-out; }
+        
+        /* 智能推荐呼吸灯效果 */
+        @keyframes pulse-border {
+            0% { border-color: rgba(250, 204, 21, 0.4); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.4); }
+            70% { border-color: rgba(250, 204, 21, 1); box-shadow: 0 0 0 10px rgba(250, 204, 21, 0); }
+            100% { border-color: rgba(250, 204, 21, 0.4); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+        }
+        .recommend-glow { animation: pulse-border 2s infinite; }
+    </style>
+</head>
+<body class="bg-black text-slate-200 font-sans selection:bg-slate-700 overflow-hidden">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // ==========================================
+        // 1. 图标库 (完整无遗漏)
+        // ==========================================
+        const IconDumbbell = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m14.5 17.5 3-3"/><path d="m5.5 9.5 3-3"/><path d="M6 12v3a1 1 0 0 0 1 1h3"/><path d="M14 6h3a1 1 0 0 1 1 1v3"/><path d="m16 16-5-5"/><path d="m20 18-2 2-2-2 2-2z"/><path d="m6 4-2 2 2 2 2-2z"/></svg>;
+        const IconActivity = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
+        const IconShieldCheck = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>;
+        const IconTimer = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
+        const IconHistory = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>;
+        const IconCheck = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="20 6 9 17 4 12"/></svg>;
+        const IconChevronLeft = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="15 18 9 12 15 6"/></svg>;
+        const IconFlame = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>;
+        const IconMaximize = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>;
+        const IconSettings = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
+        const IconEdit = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>;
+        const IconPlus = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+        const IconTrash = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
+        const IconAlertCircle = ({ size=24, className="" }) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+
+        // ==========================================
+        // 2. 星级评分组件
+        // ==========================================
+        const StarRating = ({ rating, size=14 }) => {
+            const stars = [];
+            for (let i = 1; i <= 5; i++) {
+                if (rating >= i) {
+                    stars.push(<span key={i} className="text-yellow-400">★</span>);
+                } else if (rating >= i - 0.5) {
+                    stars.push(<span key={i} className="relative inline-block text-slate-600"><span className="absolute overflow-hidden w-1/2 text-yellow-400">★</span>★</span>);
+                } else {
+                    stars.push(<span key={i} className="text-slate-600">★</span>);
+                }
+            }
+            return <div className={`flex items-center text-[${size}px] tracking-widest`}>{stars}</div>;
+        };
+
+        // ==========================================
+        // 3. 全局训练动作库库 (含星级与雷达检测肌群)
+        // ==========================================
+        const ALL_EXERCISES = {
+            push: [
+                { id: "p1", name: "平板杠铃卧推", rating: 5.0, target: "整体胸肌", muscleGroup: "中胸", equipment: "平板卧推架, 杠铃", trajectory: "下放至胸口中央，推起至手臂伸直不完全锁死。", animType: "barbell-bench-press" },
+                { id: "p2", name: "上斜哑铃推举", rating: 4.5, target: "上胸饱满度", muscleGroup: "上胸", equipment: "上斜凳(30度), 哑铃", trajectory: "哑铃呈斜线推起，顶峰收缩挤压上胸。", animType: "incline-dumbbell-press" },
+                { id: "p3", name: "坐姿哑铃肩推", rating: 4.5, target: "三角肌前/中束", muscleGroup: "肩前束", equipment: "带靠背座椅, 哑铃", trajectory: "哑铃下放至耳侧平行，垂直推过头顶。", animType: "dumbbell-shoulder-press" },
+                { id: "p4", name: "哑铃侧平举", rating: 4.0, target: "三角肌中束(宽肩)", muscleGroup: "肩中束", equipment: "哑铃", trajectory: "手肘微曲，向两侧抬起至肩部高度。", animType: "lateral-raise" },
+                { id: "p5", name: "绳索下压", rating: 4.0, target: "肱三头肌外侧", muscleGroup: "肱三头肌", equipment: "龙门架, 绳索", trajectory: "大臂夹紧，仅小臂下压至手臂完全伸直。", animType: "cable-pushdown" },
+                { id: "p6", name: "下斜哑铃/器械推胸", rating: 3.5, target: "下胸沟", muscleGroup: "下胸", equipment: "下斜凳/器械", trajectory: "偏向腹部方向推起，强调下胸沿的挤压。", animType: "machine-press" },
+                { id: "p7", name: "高位绳索飞鸟(夹胸)", rating: 4.0, target: "下胸/中缝", muscleGroup: "下胸", equipment: "龙门架", trajectory: "从高往低处夹，在底部交叉手腕停留一秒。", animType: "cable-fly" },
+                { id: "p8", name: "低位绳索飞鸟", rating: 3.5, target: "上胸缘", muscleGroup: "上胸", equipment: "龙门架", trajectory: "从下往上夹，像向上抛物一样。", animType: "cable-fly" },
+                { id: "p9", name: "坐姿器械推胸", rating: 4.0, target: "整体胸肌孤立", muscleGroup: "中胸", equipment: "推胸机", trajectory: "保持沉肩挺胸，平推感受胸肌单纯收缩。", animType: "machine-press" },
+                { id: "p10", name: "双杠臂屈伸(负重)", rating: 4.5, target: "下胸, 三头", muscleGroup: "下胸", equipment: "双杠", trajectory: "身体前倾主练胸，身体直立主练三头。", animType: "dips" },
+                { id: "p11", name: "过回头臂屈伸", rating: 4.0, target: "三头长头", muscleGroup: "肱三头肌", equipment: "哑铃/绳索", trajectory: "大臂朝上固定在耳侧，向上伸直小臂。", animType: "overhead-tricep" },
+                { id: "p12", name: "仰卧碎颅者", rating: 4.0, target: "肱三头肌整体", muscleGroup: "肱三头肌", equipment: "曲杠(EZ杆)", trajectory: "杠铃下放至额头上方，仅小臂发力推起。", animType: "skull-crusher" },
+                { id: "p13", name: "单臂绳索侧平举", rating: 3.5, target: "三角肌中束(孤立)", muscleGroup: "肩中束", equipment: "龙门架", trajectory: "从背后拉拽绳索，提供全程持续张力。", animType: "cable-lateral" }
+            ],
+            pull: [
+                { id: "pu1", name: "引体向上(负重)", rating: 5.0, target: "背阔肌宽度(大圆肌)", muscleGroup: "背阔肌", equipment: "单杠", trajectory: "挺胸，手肘向腰部拉，尽量将胸口贴近单杠。", animType: "pull-up" },
+                { id: "pu2", name: "杠铃划船", rating: 5.0, target: "背部整体厚度", muscleGroup: "背中下部", equipment: "杠铃", trajectory: "上半身俯身至与地面夹角约30-45度，拉至肚脐。", animType: "barbell-row" },
+                { id: "pu3", name: "高位下拉", rating: 4.5, target: "背阔肌外侧缘", muscleGroup: "背阔肌", equipment: "高位下拉机", trajectory: "身体微后倾，下拉至锁骨，控制放回速度。", animType: "lat-pulldown" },
+                { id: "pu4", name: "坐姿绳索划船", rating: 4.5, target: "中下背部厚度", muscleGroup: "背中下部", equipment: "低位划船机", trajectory: "腰背挺直不借力，强调肩胛骨的后缩挤压。", animType: "cable-row" },
+                { id: "pu5", name: "单臂哑铃划船", rating: 4.0, target: "背阔肌深层", muscleGroup: "背阔肌", equipment: "哑铃, 平板凳", trajectory: "手肘贴近身体向后上方拉，感受背部单侧拉伸。", animType: "dumbbell-row" },
+                { id: "pu6", name: "T把划船", rating: 4.0, target: "背部中央厚度", muscleGroup: "背中下部", equipment: "T把地雷管", trajectory: "双腿微屈夹紧，向上拉起至腹部。", animType: "t-bar-row" },
+                { id: "pu7", name: "直臂下压", rating: 3.5, target: "背阔肌下部", muscleGroup: "背阔肌", equipment: "龙门架直杆", trajectory: "手臂几乎伸直，从眼部高度压至大腿前侧。", animType: "straight-arm-pulldown" },
+                { id: "pu8", name: "蝴蝶机反向飞鸟", rating: 4.0, target: "三角肌后束", muscleGroup: "肩后束", equipment: "反向蝴蝶机", trajectory: "胸口顶住靠垫，向后水平展开双臂。", animType: "reverse-fly" },
+                { id: "pu9", name: "绳索面拉(Face Pull)", rating: 4.0, target: "肩后束, 菱形肌", muscleGroup: "肩后束", equipment: "龙门架绳索", trajectory: "向面部或额头方向拉拽，双手向外展。", animType: "face-pull" },
+                { id: "pu10", name: "哑铃俯身飞鸟", rating: 3.5, target: "肩后束(自由重量)", muscleGroup: "肩后束", equipment: "哑铃", trajectory: "大幅度俯身，手肘微曲向两侧后方展翅。", animType: "dumbbell-reverse-fly" },
+                { id: "pu11", name: "杠铃弯举", rating: 4.5, target: "二头肌整体围度", muscleGroup: "肱二头肌", equipment: "杠铃/EZ杆", trajectory: "大臂贴紧身体，向上弯举不借力腰部摇晃。", animType: "barbell-curl" },
+                { id: "pu12", name: "哑铃交替弯举", rating: 4.0, target: "二头肌肌峰", muscleGroup: "肱二头肌", equipment: "哑铃", trajectory: "交替进行，在顶点可加入小臂外旋(手腕外翻)。", animType: "dumbbell-curl" },
+                { id: "pu13", name: "锤式弯举", rating: 4.0, target: "二头外侧及肱桡肌", muscleGroup: "小臂/外侧", equipment: "哑铃", trajectory: "对握哑铃直上直下，增加手臂立体感。", animType: "hammer-curl" },
+                { id: "pu14", name: "牧师椅弯举", rating: 3.5, target: "二头肌下部孤立", muscleGroup: "肱二头肌", equipment: "牧师椅", trajectory: "大臂彻底固定在斜板上，完全防止借力。", animType: "preacher-curl" }
+            ],
+            legs: [
+                { id: "l1", name: "杠铃深蹲 (高杠)", rating: 5.0, target: "整体下肢, 核心", muscleGroup: "股四头肌", equipment: "深蹲架, 杠铃", trajectory: "挺胸收腹，下蹲至大腿低于水平线后蹲起。", animType: "barbell-squat" },
+                { id: "l2", name: "罗马尼亚硬拉 (RDL)", rating: 5.0, target: "腘绳肌, 臀部", muscleGroup: "腘绳肌", equipment: "杠铃/哑铃", trajectory: "微屈膝，臀部向后推，感受大腿后侧强烈拉伸。", animType: "rdl" },
+                { id: "l3", name: "哈克深蹲", rating: 4.5, target: "股四头肌(大重量)", muscleGroup: "股四头肌", equipment: "哈克机", trajectory: "背靠紧，安全上大重量轰炸大腿前侧。", animType: "hack-squat" },
+                { id: "l4", name: "倒蹬 / 腿举", rating: 4.5, target: "整体下肢容量", muscleGroup: "股四头肌", equipment: "45度倒蹬机", trajectory: "膝盖呈90度，蹬起时关节微曲不锁死。", animType: "leg-press" },
+                { id: "l5", name: "保加利亚分腿蹲", rating: 4.5, target: "单侧腿, 臀大肌", muscleGroup: "臀部", equipment: "哑铃, 长凳", trajectory: "后脚搭在凳上，前腿下蹲，极强刺激单侧。", animType: "bulgarian-split-squat" },
+                { id: "l6", name: "杠铃臀推 (Hip Thrust)", rating: 4.5, target: "臀大肌(最强刺激)", muscleGroup: "臀部", equipment: "杠铃, 保护垫", trajectory: "背部靠凳，骨盆发力向上顶起杠铃至水平。", animType: "hip-thrust" },
+                { id: "l7", name: "坐姿腿屈伸", rating: 3.5, target: "股四头肌(孤立切槽)", muscleGroup: "股四头肌", equipment: "腿屈伸机", trajectory: "向上踢至腿伸直，顶峰停顿榨干前侧。", animType: "leg-extension" },
+                { id: "l8", name: "坐姿/俯卧腿弯举", rating: 4.0, target: "腘绳肌收缩", muscleGroup: "腘绳肌", equipment: "腿弯举机", trajectory: "后侧发力卷起重量，控制离心下放。", animType: "leg-curl" },
+                { id: "l9", name: "箭步蹲走 (Walking Lunge)", rating: 4.0, target: "臀腿协调性", muscleGroup: "股四头肌", equipment: "哑铃", trajectory: "迈步下蹲，后膝轻触地，交替前进。", animType: "lunges" },
+                { id: "l10", name: "站姿提踵", rating: 4.0, target: "腓肠肌(小腿整体)", muscleGroup: "小腿", equipment: "史密斯机", trajectory: "膝盖伸直，前脚掌踩垫尽力踮起后跟。", animType: "calf-raise" },
+                { id: "l11", name: "坐姿提踵", rating: 3.5, target: "比目鱼肌(小腿深层)", muscleGroup: "小腿", equipment: "坐姿提踵机", trajectory: "膝盖弯曲状态下负重踮脚。", animType: "seated-calf-raise" },
+                { id: "l12", name: "悬垂举腿", rating: 4.5, target: "下腹部, 髂腰肌", muscleGroup: "核心", equipment: "单杠", trajectory: "悬垂状态下将双腿或膝盖向上卷起至胸部。", animType: "hanging-leg-raise" },
+                { id: "l13", name: "绳索卷腹", rating: 4.0, target: "腹直肌", muscleGroup: "核心", equipment: "龙门架", trajectory: "跪姿抓绳索，利用腹部收缩将头部向膝盖卷曲。", animType: "cable-crunch" }
+            ]
+        };
+
+        // 获取某天所有可能覆盖的肌群列表
+        const getExpectedMuscleGroups = (day) => {
+            if (day === 'push') return ['中胸', '上胸', '肩前束', '肩中束', '肱三头肌'];
+            if (day === 'pull') return ['背阔肌', '背中下部', '肩后束', '肱二头肌'];
+            if (day === 'legs') return ['股四头肌', '腘绳肌', '小腿', '核心'];
+            return [];
+        };
+
+        // ==========================================
+        // 4. 全新：火柴人+器械 结合版 SVG 动画组件
+        // ==========================================
+        const StickmanAnimation = ({ type, color }) => {
+            // 定义共用的火柴人颜色
+            const smBody = "#cbd5e1"; // 火柴人主体浅灰
+            const smJoint = "#94a3b8"; // 关节深灰
+            const machineColor = "#475569"; // 机械深铁灰
+
+            const getElements = () => {
+                switch (type) {
+                    case 'barbell-bench-press': // 平板杠铃卧推
+                    case 'bench-press':
+                        return (
+                            <g>
+                                {/* 机械：卧推架与长凳 */}
+                                <rect x="25" y="65" width="50" height="8" fill={machineColor} rx="2" />
+                                <rect x="35" y="73" width="6" height="20" fill={machineColor} />
+                                <rect x="60" y="73" width="6" height="20" fill={machineColor} />
+                                {/* 火柴人：躺姿 */}
+                                <circle cx="30" cy="61" r="5" fill={smBody} />
+                                <line x1="35" y1="61" x2="65" y2="61" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 65 61 L 75 73 L 75 90" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                                {/* 动态部分：手臂与杠铃 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 45 61 L 45 75 L 45 45">
+                                        <animate attributeName="d" values="M 45 61 L 45 75 L 45 45; M 45 61 L 45 55 L 45 30; M 45 61 L 45 75 L 45 45" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    {/* 杠铃杆与配重片 */}
+                                    <g>
+                                        <animate attributeName="transform" values="translate(0, 0); translate(0, -15); translate(0, 0)" dur="2s" repeatCount="indefinite" />
+                                        <line x1="25" y1="45" x2="65" y2="45" strokeWidth="3" />
+                                        <rect x="25" y="35" width="4" height="20" fill={color} stroke="none" />
+                                        <rect x="61" y="35" width="4" height="20" fill={color} stroke="none" />
+                                    </g>
+                                </g>
+                            </g>
+                        );
+                    case 'incline-dumbbell-press': // 上斜哑铃
+                    case 'incline-press':
+                        return (
+                            <g>
+                                {/* 机械：上斜凳 */}
+                                <path d="M 25 85 L 60 45 L 65 48 L 30 88 Z" fill={machineColor} />
+                                <rect x="35" y="70" width="6" height="20" fill={machineColor} />
+                                {/* 火柴人：斜靠 */}
+                                <circle cx="62" cy="40" r="5" fill={smBody} />
+                                <line x1="58" y1="47" x2="35" y2="70" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 35 70 L 25 80 L 25 95" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                                {/* 动态部分：手臂与哑铃 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 45 57 L 55 65 L 35 50">
+                                        <animate attributeName="d" values="M 45 57 L 55 65 L 35 50; M 45 57 L 40 45 L 25 30; M 45 57 L 55 65 L 35 50" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <g>
+                                        <animate attributeName="transform" values="translate(0,0); translate(-10,-20); translate(0,0)" dur="2s" repeatCount="indefinite" />
+                                        <line x1="30" y1="50" x2="40" y2="50" strokeWidth="2" />
+                                        <circle cx="30" cy="50" r="3" fill={color} stroke="none" />
+                                        <circle cx="40" cy="50" r="3" fill={color} stroke="none" />
+                                    </g>
+                                </g>
+                            </g>
+                        );
+                    case 'dumbbell-shoulder-press': // 坐姿推举
+                    case 'shoulder-press':
+                        return (
+                            <g>
+                                {/* 机械：直角椅 */}
+                                <rect x="35" y="80" width="30" height="6" fill={machineColor} rx="2" />
+                                <rect x="35" y="40" width="6" height="40" fill={machineColor} rx="2" />
+                                {/* 火柴人：坐姿 */}
+                                <circle cx="45" cy="32" r="5" fill={smBody} />
+                                <line x1="45" y1="38" x2="45" y2="75" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 45 75 L 60 75 L 60 95" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                                {/* 动态手臂与哑铃 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 45 45 L 50 60 L 50 45">
+                                        <animate attributeName="d" values="M 45 45 L 50 60 L 50 45; M 45 45 L 47 30 L 47 15; M 45 45 L 50 60 L 50 45" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <g>
+                                        <animate attributeName="transform" values="translate(0,0); translate(-3,-30); translate(0,0)" dur="2s" repeatCount="indefinite" />
+                                        <line x1="40" y1="45" x2="60" y2="45" strokeWidth="2" />
+                                        <rect x="40" y="40" width="4" height="10" fill={color} stroke="none" />
+                                        <rect x="56" y="40" width="4" height="10" fill={color} stroke="none" />
+                                    </g>
+                                </g>
+                            </g>
+                        );
+                    case 'cable-pushdown': // 绳索下压
+                    case 'tricep-pushdown':
+                        return (
+                            <g>
+                                {/* 龙门架 */}
+                                <rect x="70" y="10" width="6" height="80" fill={machineColor} />
+                                <rect x="60" y="10" width="20" height="6" fill={machineColor} />
+                                <path d="M 73 20 L 55 40" stroke="#64748b" strokeWidth="1" strokeDasharray="2">
+                                    <animate attributeName="d" values="M 73 20 L 55 40; M 73 20 L 55 70; M 73 20 L 55 40" dur="2s" repeatCount="indefinite" />
+                                </path>
+                                {/* 配重块浮动 */}
+                                <rect x="67" y="60" width="12" height="20" fill={color} rx="1">
+                                    <animate attributeName="y" values="60; 20; 60" dur="2s" repeatCount="indefinite" />
+                                </rect>
+                                {/* 火柴人 */}
+                                <circle cx="35" cy="25" r="5" fill={smBody} />
+                                <line x1="35" y1="30" x2="45" y2="65" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 45 65 L 40 95 M 45 65 L 50 95" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" />
+                                {/* 手臂压绳索 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 40 35 L 45 50 L 55 40">
+                                        <animate attributeName="d" values="M 40 35 L 45 50 L 55 40; M 40 35 L 45 50 L 55 70; M 40 35 L 45 50 L 55 40" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <circle cx="55" cy="40" r="3" fill={color}>
+                                        <animate attributeName="cy" values="40; 70; 40" dur="2s" repeatCount="indefinite" />
+                                    </circle>
+                                </g>
+                            </g>
+                        );
+                    case 'lat-pulldown': // 高位下拉
+                    case 'pull-up': // 借用下拉动画表示拉背
+                        return (
+                            <g>
+                                {/* 机械 */}
+                                <rect x="25" y="70" width="30" height="6" fill={machineColor} rx="2" />
+                                <rect x="47" y="10" width="6" height="20" fill={machineColor} />
+                                {/* 线索 */}
+                                <line x1="50" y1="20" x2="50" y2="25" stroke="#64748b" strokeWidth="2" strokeDasharray="2">
+                                    <animate attributeName="y2" values="25; 45; 25" dur="2s" repeatCount="indefinite" />
+                                </line>
+                                {/* 火柴人 */}
+                                <circle cx="45" cy="40" r="5" fill={smBody} />
+                                <line x1="45" y1="45" x2="45" y2="70" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 45 70 L 55 70 L 55 90" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" />
+                                {/* 动态手臂和杆 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 45 45 L 35 25 L 50 25">
+                                        <animate attributeName="d" values="M 45 45 L 35 25 L 50 25; M 45 45 L 35 55 L 45 45; M 45 45 L 35 25 L 50 25" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <line x1="40" y1="25" x2="60" y2="25" strokeWidth="4">
+                                        <animate attributeName="x1" values="40; 35" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="y1" values="25; 45" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="x2" values="60; 55" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="y2" values="25; 45" dur="2s" repeatCount="indefinite" />
+                                    </line>
+                                </g>
+                            </g>
+                        );
+                    case 'cable-row': // 坐姿划船
+                    case 't-bar-row':
+                        return (
+                            <g>
+                                <rect x="10" y="70" width="30" height="6" fill={machineColor} rx="2" />
+                                <rect x="80" y="45" width="10" height="30" fill={machineColor} />
+                                <line x1="75" y1="55" x2="90" y2="55" stroke={machineColor} strokeWidth="4" />
+                                {/* 绳索 */}
+                                <line x1="40" y1="50" x2="80" y2="55" stroke="#64748b" strokeWidth="1" strokeDasharray="2">
+                                    <animate attributeName="x1" values="40; 70; 40" dur="2s" repeatCount="indefinite" />
+                                </line>
+                                {/* 火柴人 */}
+                                <circle cx="30" cy="40" r="5" fill={smBody} />
+                                <line x1="30" y1="45" x2="30" y2="70" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 30 70 L 55 70 L 55 85" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" />
+                                {/* 手臂拉动 */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 30 50 L 40 50 L 70 55">
+                                        <animate attributeName="d" values="M 30 50 L 40 50 L 70 55; M 30 50 L 15 50 L 35 55; M 30 50 L 40 50 L 70 55" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <circle cx="70" cy="55" r="3" fill={color}>
+                                        <animate attributeName="cx" values="70; 35; 70" dur="2s" repeatCount="indefinite" />
+                                    </circle>
+                                </g>
+                            </g>
+                        );
+                    case 'hack-squat': // 哈克深蹲
+                        return (
+                            <g>
+                                <path d="M 30 80 L 60 20 L 66 23 L 36 83 Z" fill={machineColor} />
+                                <rect x="10" y="80" width="30" height="6" fill={machineColor} rx="2" />
+                                {/* 火柴人 */}
+                                <circle cx="50" cy="35" r="5" fill={smBody}>
+                                    <animate attributeName="cx" values="50; 40; 50" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="cy" values="35; 55; 35" dur="2s" repeatCount="indefinite" />
+                                </circle>
+                                <line x1="45" y1="40" x2="35" y2="60" stroke={smBody} strokeWidth="4" strokeLinecap="round">
+                                    <animate attributeName="x1" values="45; 35; 45" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="y1" values="40; 60; 40" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="x2" values="35; 25; 35" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="y2" values="60; 80; 60" dur="2s" repeatCount="indefinite" />
+                                </line>
+                                {/* 动态大腿折叠发力 */}
+                                <path d="M 35 60 L 45 70 L 25 80" stroke={color} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <animate attributeName="d" values="M 35 60 L 45 70 L 25 80; M 25 80 L 40 85 L 25 80; M 35 60 L 45 70 L 25 80" dur="2s" repeatCount="indefinite" />
+                                </path>
+                            </g>
+                        );
+                    case 'leg-press': // 倒蹬
+                        return (
+                            <g>
+                                <rect x="15" y="60" width="25" height="6" fill={machineColor} rx="2" />
+                                <path d="M 40 60 L 15 20 L 20 18 L 45 58 Z" fill={machineColor} />
+                                {/* 火柴人 */}
+                                <circle cx="25" cy="40" r="5" fill={smBody} />
+                                <line x1="25" y1="45" x2="35" y2="60" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                {/* 动态蹬踏 */}
+                                <g stroke={color} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 35 60 L 45 50 L 55 45">
+                                        <animate attributeName="d" values="M 35 60 L 45 50 L 55 45; M 35 60 L 60 40 L 75 30; M 35 60 L 45 50 L 55 45" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <line x1="50" y1="35" x2="60" y2="55" strokeWidth="6">
+                                        <animate attributeName="x1" values="50; 70; 50" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="y1" values="35; 20; 35" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="x2" values="60; 80; 60" dur="2s" repeatCount="indefinite" />
+                                        <animate attributeName="y2" values="55; 40; 55" dur="2s" repeatCount="indefinite" />
+                                    </line>
+                                </g>
+                            </g>
+                        );
+                    case 'deadlift': // 硬拉系列 (RDL等)
+                    case 'rdl':
+                    case 'barbell-squat': // 借用站姿发力
+                        return (
+                            <g>
+                                {/* 火柴人主体动作 */}
+                                <circle cx="45" cy="30" r="5" fill={smBody}>
+                                    <animate attributeName="cy" values="30; 50; 30" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="cx" values="45; 60; 45" dur="2s" repeatCount="indefinite" />
+                                </circle>
+                                <path d="M 45 35 L 35 60" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round">
+                                    <animate attributeName="d" values="M 45 35 L 35 60; M 60 55 L 35 60; M 45 35 L 35 60" dur="2s" repeatCount="indefinite" />
+                                </path>
+                                <path d="M 35 60 L 40 90" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" />
+                                {/* 手臂与杠铃轨迹 (发力色) */}
+                                <g stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M 45 35 L 55 60">
+                                        <animate attributeName="d" values="M 45 35 L 55 60; M 60 55 L 55 80; M 45 35 L 55 60" dur="2s" repeatCount="indefinite" />
+                                    </path>
+                                    <g>
+                                        <animate attributeName="transform" values="translate(0,0); translate(0,20); translate(0,0)" dur="2s" repeatCount="indefinite" />
+                                        <line x1="35" y1="60" x2="75" y2="60" strokeWidth="2" />
+                                        <rect x="35" y="50" width="4" height="20" fill={color} stroke="none" />
+                                        <rect x="71" y="50" width="4" height="20" fill={color} stroke="none" />
+                                    </g>
+                                </g>
+                            </g>
+                        );
+                    // 默认退化为纯动作线条 (弯举、侧平举等不需要大型器械)
+                    default:
+                        return (
+                            <g>
+                                <circle cx="50" cy="30" r="5" fill={smBody} />
+                                <line x1="50" y1="35" x2="50" y2="65" stroke={smBody} strokeWidth="4" strokeLinecap="round" />
+                                <path d="M 50 65 L 45 90 M 50 65 L 55 90" stroke={smBody} strokeWidth="4" fill="none" strokeLinecap="round" />
+                                <path d="M 50 40 L 40 60 M 50 40 L 60 60" stroke={color} strokeWidth="4" fill="none" strokeLinecap="round">
+                                    <animate attributeName="d" values="M 50 40 L 40 60 M 50 40 L 60 60; M 50 40 L 30 45 M 50 40 L 70 45; M 50 40 L 40 60 M 50 40 L 60 60" dur="2s" repeatCount="indefinite" />
+                                </path>
+                                <circle cx="40" cy="60" r="4" fill={color}>
+                                    <animate attributeName="cx" values="40; 30; 40" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="cy" values="60; 45; 60" dur="2s" repeatCount="indefinite" />
+                                </circle>
+                                <circle cx="60" cy="60" r="4" fill={color}>
+                                    <animate attributeName="cx" values="60; 70; 60" dur="2s" repeatCount="indefinite" />
+                                    <animate attributeName="cy" values="60; 45; 60" dur="2s" repeatCount="indefinite" />
+                                </circle>
+                            </g>
+                        );
+                }
+            };
+
+            return (
+                <svg width="100%" height="100%" viewBox="0 0 100 100" className="block drop-shadow-md">
+                    {getElements()}
+                </svg>
+            );
+        };
+
+        // ==========================================
+        // 5. 核心 App 组件
+        // ==========================================
+        function App() {
+            const [activeTab, setActiveTab] = useState('push');
+            const [showHistoryModal, setShowHistoryModal] = useState(false);
+            const [showConfigModal, setShowConfigModal] = useState(false);
+            const [showSettingsModal, setShowSettingsModal] = useState(false);
+            const [enlargedAnim, setEnlargedAnim] = useState(null);
+            const [toast, setToast] = useState({ show: false, msg: '' });
+
+            const defaultSelection = {
+                push: ["p1", "p2", "p3", "p4", "p5"],
+                pull: ["pu1", "pu2", "pu8", "pu12", "pu13"],
+                legs: ["l3", "l4", "l7", "l8", "l10"]
+            };
+
+            // 全局状态管理
+            const [data, setData] = useState(() => {
+                const saved = localStorage.getItem('ppl_workout_master_v5');
+                if (saved) return JSON.parse(saved);
+                return {
+                    selections: defaultSelection,
+                    logs: {
+                        push: { current: { exercises: {}, cardio: '' }, history: [] },
+                        pull: { current: { exercises: {}, cardio: '' }, history: [] },
+                        legs: { current: { exercises: {}, cardio: '' }, history: [] }
+                    }
+                };
+            });
+
+            // 持久化存储
+            useEffect(() => {
+                localStorage.setItem('ppl_workout_master_v5', JSON.stringify(data));
+            }, [data]);
+
+            // 根据 ID 获取动作对象
+            const getExerciseById = (day, id) => ALL_EXERCISES[day].find(ex => ex.id === id);
+
+            // 获取当前选择的动作列表（组装后的完整对象）
+            const currentExercises = data.selections[activeTab].map(id => getExerciseById(activeTab, id)).filter(Boolean);
+
+            // 页面主题颜色
+            const getTheme = () => {
+                if (activeTab === 'push') return { color: 'text-rose-500', bgColor: 'bg-rose-500', lightBg: 'bg-rose-500/15', svgColor: '#f43f5e', btnBg: 'from-rose-500 to-rose-600', title: '推日 (Push)' };
+                if (activeTab === 'pull') return { color: 'text-sky-500', bgColor: 'bg-sky-500', lightBg: 'bg-sky-500/15', svgColor: '#0ea5e9', btnBg: 'from-sky-500 to-sky-600', title: '拉日 (Pull)' };
+                return { color: 'text-emerald-500', bgColor: 'bg-emerald-500', lightBg: 'bg-emerald-500/15', svgColor: '#10b981', btnBg: 'from-emerald-500 to-emerald-600', title: '腿日 (Legs)' };
+            };
+            const theme = getTheme();
+
+            // --- 记录操作逻辑 ---
+            const handleSetChange = (exId, setIndex, field, value) => {
+                setData(prev => {
+                    const dayLogs = prev.logs[activeTab];
+                    const exercises = dayLogs.current.exercises;
+                    const currentSets = exercises[exId] || [{ weight: '', reps: '' }, { weight: '', reps: '' }, { weight: '', reps: '' }];
+                    const newSets = [...currentSets];
+                    if (!newSets[setIndex]) newSets[setIndex] = { weight: '', reps: '' };
+                    newSets[setIndex][field] = value;
+
+                    return { ...prev, logs: { ...prev.logs, [activeTab]: { ...dayLogs, current: { ...dayLogs.current, exercises: { ...exercises, [exId]: newSets } } } } };
+                });
+            };
+
+            const addSet = (exId) => {
+                setData(prev => {
+                    const dayLogs = prev.logs[activeTab];
+                    const exercises = dayLogs.current.exercises;
+                    const currentSets = exercises[exId] || [{ weight: '', reps: '' }, { weight: '', reps: '' }, { weight: '', reps: '' }];
+                    return { ...prev, logs: { ...prev.logs, [activeTab]: { ...dayLogs, current: { ...dayLogs.current, exercises: { ...exercises, [exId]: [...currentSets, { weight: '', reps: '' }] } } } } };
+                });
+            };
+
+            const removeSet = (exId, setIndex) => {
+                setData(prev => {
+                    const dayLogs = prev.logs[activeTab];
+                    const exercises = dayLogs.current.exercises;
+                    const currentSets = exercises[exId] || [];
+                    const newSets = currentSets.filter((_, idx) => idx !== setIndex);
+                    return { ...prev, logs: { ...prev.logs, [activeTab]: { ...dayLogs, current: { ...dayLogs.current, exercises: { ...exercises, [exId]: newSets } } } } };
+                });
+            };
+
+            const handleCardioChange = (value) => {
+                setData(prev => ({ ...prev, logs: { ...prev.logs, [activeTab]: { ...prev.logs[activeTab], current: { ...prev.logs[activeTab].current, cardio: value } } } }));
+            };
+
+            // 统计计算
+            const calculateSummary = (currentData) => {
+                let totalVolume = 0;
+                let totalSets = 0;
+                if (currentData && currentData.exercises) {
+                    Object.values(currentData.exercises).forEach(sets => {
+                        sets.forEach(set => {
+                            if (!set) return;
+                            const w = parseFloat(set.weight) || 0;
+                            const r = parseInt(set.reps) || 0;
+                            if (r > 0) {
+                                totalVolume += (w > 0 ? w * r : r);
+                                totalSets += 1;
+                            }
+                        });
+                    });
+                }
+                const cardio = parseFloat(currentData?.cardio) || 0;
+                const calories = Math.round((totalSets * 14) + (cardio * 9)); // 估算热量
+                return { totalVolume, totalSets, cardio, calories };
+            };
+
+            const summary = calculateSummary(data.logs[activeTab].current);
+
+            const saveToHistory = () => {
+                const now = new Date();
+                const dateStr = `${now.getMonth() + 1}月${now.getDate()}日 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+                
+                const newRecord = {
+                    id: Date.now(),
+                    date: dateStr,
+                    summary: summary,
+                    data: JSON.parse(JSON.stringify(data.logs[activeTab].current)),
+                    selectedIds: [...data.selections[activeTab]] // 保存当时的动作快照
+                };
+
+                setData(prev => {
+                    const dayLogs = prev.logs[activeTab];
+                    const newHistory = [newRecord, ...dayLogs.history].slice(0, 10);
+                    return { ...prev, logs: { ...prev.logs, [activeTab]: { ...dayLogs, history: newHistory } } };
+                });
+                
+                showToast("🔥 训练完成！记录已封存至档案库！");
+            };
+
+            const showToast = (msg) => {
+                setToast({ show: true, msg });
+                setTimeout(() => setToast({ show: false, msg: '' }), 3000);
+            };
+
+            // ==========================================
+            // 模块 A: 动作配置与雷达检测
+            // ==========================================
+            const ConfigModal = () => {
+                const dayAllEx = ALL_EXERCISES[activeTab];
+                const selectedIds = data.selections[activeTab];
+                const expectedMuscles = getExpectedMuscleGroups(activeTab);
+                
+                // 计算当前已选动作覆盖的肌群
+                const coveredMuscles = new Set(selectedIds.map(id => getExerciseById(activeTab, id)?.muscleGroup));
+                const missingMuscles = expectedMuscles.filter(m => !coveredMuscles.has(m));
+
+                const toggleExercise = (id) => {
+                    setData(prev => {
+                        const current = prev.selections[activeTab];
+                        const newSelections = current.includes(id) ? current.filter(x => x !== id) : [...current, id];
+                        return { ...prev, selections: { ...prev.selections, [activeTab]: newSelections } };
+                    });
+                };
+
+                return (
+                    <div className="absolute inset-0 z-50 bg-slate-950 flex flex-col modal-enter">
+                        <div className="pt-8 pb-4 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
+                            <button onClick={() => setShowConfigModal(false)} className="p-2 bg-slate-800 rounded-full text-slate-300">
+                                <IconChevronLeft size={20} />
+                            </button>
+                            <h2 className="text-lg font-bold text-white">定制 {theme.title} 动作</h2>
+                            <div className="text-xs text-slate-400 font-bold">{selectedIds.length} / 8</div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-4 pb-20">
+                            {/* 肌群雷达区域 */}
+                            <div className="bg-slate-900 rounded-2xl p-4 border border-slate-800 mb-6 shadow-lg">
+                                <h3 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1"><IconActivity size={14}/> 目标肌群雷达检测</h3>
+                                <div className="flex flex-wrap gap-2">
+                                    {expectedMuscles.map(m => {
+                                        const isMissing = missingMuscles.includes(m);
+                                        return (
+                                            <span key={m} className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border ${isMissing ? 'bg-red-500/10 border-red-500/50 text-red-400' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'}`}>
+                                                {m} {isMissing ? '⚠️ 缺失' : '✓ 覆盖'}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                                {missingMuscles.length > 0 && <p className="text-[10px] text-red-400 mt-2">提示：下方高亮闪烁动作可填补缺失肌群</p>}
+                            </div>
+
+                            {/* 海量动作库列表 */}
+                            <div className="flex flex-col gap-3">
+                                {dayAllEx.map(ex => {
+                                    const isSelected = selectedIds.includes(ex.id);
+                                    // 如果这个动作正好能练到缺失的肌群，给它打上高亮标签
+                                    const isHighlyRecommended = missingMuscles.includes(ex.muscleGroup) && !isSelected;
+
+                                    return (
+                                        <div key={ex.id} 
+                                             onClick={() => { if(selectedIds.length >= 8 && !isSelected) { showToast("最多选8个哦"); return; } toggleExercise(ex.id); }}
+                                             className={`relative p-4 rounded-2xl border transition-all duration-300 cursor-pointer flex flex-col gap-2
+                                                ${isSelected ? `bg-slate-800/80 border-[${theme.svgColor}] shadow-[0_0_15px_rgba(0,0,0,0.3)]` : 'bg-slate-900/50 border-slate-800'}
+                                                ${isHighlyRecommended ? 'recommend-glow' : ''}
+                                             `}>
+                                            {/* 选择勾勾 */}
+                                            <div className={`absolute top-4 right-4 w-6 h-6 rounded-full flex items-center justify-center border-2 transition-colors
+                                                ${isSelected ? `bg-[${theme.svgColor}] border-[${theme.svgColor}] text-white` : 'border-slate-600 text-transparent'}
+                                            `}>
+                                                <IconCheck size={14} strokeWidth={3} />
+                                            </div>
+
+                                            <div className="pr-8">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    <h4 className="text-base font-bold text-slate-100">{ex.name}</h4>
+                                                    {isHighlyRecommended && <span className="text-[9px] font-black bg-yellow-500 text-black px-1.5 rounded uppercase tracking-wider animate-pulse">💡 填补空缺</span>}
+                                                </div>
+                                                <div className="flex items-center gap-3 text-xs text-slate-400 font-medium">
+                                                    <span className="flex items-center gap-1 text-slate-300"><span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>{ex.muscleGroup}</span>
+                                                    <StarRating rating={ex.rating} size={12} />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ==========================================
+            // 模块 B: 数据备份与恢复 (黑科技功能)
+            // ==========================================
+            const SettingsModal = () => {
+                const [importCode, setImportCode] = useState('');
+                
+                const exportData = () => {
+                    const code = btoa(encodeURIComponent(JSON.stringify(data)));
+                    navigator.clipboard.writeText(code).then(() => {
+                        showToast("✅ 备份代码已复制到剪贴板！去微信粘贴保存吧！");
+                    });
+                };
+
+                const importData = () => {
+                    try {
+                        const parsed = JSON.parse(decodeURIComponent(atob(importCode)));
+                        if(parsed && parsed.selections && parsed.logs) {
+                            setData(parsed);
+                            setImportCode('');
+                            setShowSettingsModal(false);
+                            showToast("🎉 数据恢复成功！");
+                        } else throw new Error();
+                    } catch (e) {
+                        showToast("❌ 代码格式错误，恢复失败");
+                    }
+                };
+
+                return (
+                    <div className="absolute inset-0 z-50 bg-slate-950 flex flex-col modal-enter">
+                        <div className="pt-8 pb-4 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+                            <button onClick={() => setShowSettingsModal(false)} className="p-2 bg-slate-800 rounded-full text-slate-300"><IconChevronLeft size={20} /></button>
+                            <h2 className="text-lg font-bold text-white">设置与备份</h2>
+                            <div className="w-9"></div>
+                        </div>
+                        <div className="p-6 flex flex-col gap-6">
+                            <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800">
+                                <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">📦 导出全档数据</h3>
+                                <p className="text-xs text-slate-400 mb-4 leading-relaxed">网页版清理缓存会导致记录丢失。你可以生成专属代码，保存在微信文件传输助手，随时防丢。</p>
+                                <button onClick={exportData} className="w-full py-3 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-xl transition-colors">复制备份代码</button>
+                            </div>
+
+                            <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800">
+                                <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">📥 恢复档案</h3>
+                                <p className="text-xs text-slate-400 mb-3">粘贴你之前复制的代码，一键恢复所有的定制动作和打卡记录。(当前数据将被覆盖)</p>
+                                <textarea value={importCode} onChange={e => setImportCode(e.target.value)} placeholder="在此粘贴代码..." className="w-full h-24 bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-300 mb-3 focus:outline-none focus:border-indigo-500"></textarea>
+                                <button onClick={importData} className="w-full py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700 hover:bg-slate-700">验证并恢复</button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="flex justify-center bg-black min-h-screen font-sans text-slate-200">
+                    <div className="w-full max-w-md bg-slate-950 flex flex-col h-[100dvh] relative border-x border-slate-900/50 overflow-hidden">
+                        
+                        {/* === 顶部全局 Header === */}
+                        <header className="pt-8 pb-3 px-6 bg-slate-900/80 backdrop-blur-md sticky top-0 z-20 border-b border-slate-800">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h1 className="text-2xl font-black text-white tracking-wider flex items-center gap-2">
+                                        PPL <span className={theme.color}>PRO</span>
+                                    </h1>
+                                    <p className="text-[10px] text-slate-400 mt-1 font-bold uppercase tracking-widest">Ultimate Edition</p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button onClick={() => setShowHistoryModal(true)} className="p-2 bg-slate-800 rounded-full text-slate-300 hover:text-white"><IconHistory size={18} /></button>
+                                    <button onClick={() => setShowSettingsModal(true)} className="p-2 bg-slate-800 rounded-full text-slate-300 hover:text-white"><IconSettings size={18} /></button>
+                                </div>
+                            </div>
+                        </header>
+
+                        {/* === 主记录区域 === */}
+                        <main key={activeTab} className="flex-1 overflow-y-auto pb-48 scroll-smooth hide-scrollbar relative">
+                            
+                            <div className="px-5 py-5 flex items-center justify-between">
+                                <h2 className="text-xl font-bold flex items-center gap-3 text-white">
+                                    <span className={`w-1.5 h-6 rounded-full ${theme.bgColor}`}></span>
+                                    {theme.title}
+                                </h2>
+                                <button onClick={() => setShowConfigModal(true)} className={`flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full border border-slate-700 bg-slate-800 hover:bg-slate-700 ${theme.color}`}>
+                                    <IconEdit size={12}/> 更换动作
+                                </button>
+                            </div>
+
+                            <div className="px-4 flex flex-col gap-5">
+                                {currentExercises.length === 0 ? (
+                                    <div className="text-center p-10 bg-slate-900 rounded-3xl border border-slate-800 border-dashed">
+                                        <p className="text-slate-400 text-sm mb-4">今天还没有安排任何动作哦</p>
+                                        <button onClick={() => setShowConfigModal(true)} className="px-6 py-2 bg-slate-800 text-white rounded-full font-bold">去动作库挑选</button>
+                                    </div>
+                                ) : (
+                                    currentExercises.map((ex, index) => {
+                                        // 读取当前动作存了多少组，默认给3组空位
+                                        const loggedSets = data.logs[activeTab].current.exercises[ex.id] || [{weight:'', reps:''}, {weight:'', reps:''}, {weight:'', reps:''}];
+                                        
+                                        return (
+                                            <div key={ex.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-lg relative overflow-hidden">
+                                                <div className={`absolute -top-10 -right-10 w-24 h-24 rounded-full ${theme.bgColor} opacity-5 blur-2xl`}></div>
+                                                
+                                                <div className="flex justify-between items-start mb-4 relative z-10">
+                                                    <div>
+                                                        <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2">
+                                                            {ex.name}
+                                                        </h3>
+                                                        <div className="flex items-center gap-2 mt-1">
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-800 text-slate-400 rounded border border-slate-700">{ex.muscleGroup}</span>
+                                                            <StarRating rating={ex.rating} />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-12 gap-3 mt-2 relative z-10 mb-4">
+                                                    <div className="col-span-4 flex flex-col items-center justify-center bg-slate-800/50 rounded-xl border border-slate-700/50 cursor-pointer p-1 h-24 relative" onClick={() => setEnlargedAnim({ ...ex, color: theme.svgColor, bgColor: theme.bgColor })}>
+                                                        <div className="absolute top-1 right-1 text-slate-500"><IconMaximize size={12}/></div>
+                                                        <StickmanAnimation type={ex.animType} color={theme.svgColor} />
+                                                    </div>
+                                                    
+                                                    <div className="col-span-8 flex flex-col gap-2 justify-center">
+                                                        <div className="bg-slate-800/40 p-2 rounded-lg border border-slate-800 flex items-center gap-2">
+                                                            <IconActivity size={14} className={theme.color} />
+                                                            <span className="text-xs font-bold text-slate-300 line-clamp-1">{ex.target}</span>
+                                                        </div>
+                                                        <div className="bg-slate-800/40 p-2 rounded-lg border border-slate-800 flex items-center gap-2">
+                                                            <IconShieldCheck size={14} className={theme.color} />
+                                                            <span className="text-xs font-medium text-slate-400 line-clamp-1">{ex.equipment}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* 动态记录组数板 */}
+                                                <div className="bg-slate-950/50 rounded-2xl p-3 border border-slate-800/80 relative z-10">
+                                                    <div className="grid grid-cols-12 gap-2 text-center text-[10px] text-slate-500 font-bold mb-2 uppercase">
+                                                        <div className="col-span-2">组</div>
+                                                        <div className="col-span-4">重量(KG)</div>
+                                                        <div className="col-span-4">次数</div>
+                                                        <div className="col-span-2"></div>
+                                                    </div>
+                                                    
+                                                    {loggedSets.map((setLog, setIdx) => (
+                                                        <div key={setIdx} className="grid grid-cols-12 gap-2 mb-2 items-center">
+                                                            <div className="col-span-2 text-center text-xs font-bold text-slate-400 bg-slate-800/50 rounded-lg py-2">{setIdx + 1}</div>
+                                                            <div className="col-span-4">
+                                                                <input type="number" placeholder="重量" value={setLog.weight} onChange={(e) => handleSetChange(ex.id, setIdx, 'weight', e.target.value)} className="w-full bg-slate-800 border border-slate-700 text-white text-sm rounded-lg py-1.5 px-2 text-center focus:outline-none focus:border-slate-500" />
+                                                            </div>
+                                                            <div className="col-span-4">
+                                                                <input type="number" placeholder="次数" value={setLog.reps} onChange={(e) => handleSetChange(ex.id, setIdx, 'reps', e.target.value)} className="w-full bg-slate-800 border border-slate-700 text-white text-sm rounded-lg py-1.5 px-2 text-center focus:outline-none focus:border-slate-500" />
+                                                            </div>
+                                                            <div className="col-span-2 flex justify-center">
+                                                                <button onClick={() => removeSet(ex.id, setIdx)} className="text-slate-600 hover:text-red-400 p-1"><IconTrash size={14}/></button>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                    
+                                                    <button onClick={() => addSet(ex.id)} className="w-full mt-2 py-2 border border-dashed border-slate-700 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-300 hover:bg-slate-800/50 flex items-center justify-center gap-1 transition-colors">
+                                                        <IconPlus size={14} /> 添加一组
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )
+                                    })
+                                )}
+                            </div>
+
+                            {/* 有氧记录 */}
+                            <div className="mx-4 mt-6 p-5 rounded-3xl bg-slate-900 border border-slate-800 shadow-lg relative overflow-hidden">
+                                <div className="flex items-center gap-3 mb-4">
+                                    <div className="p-2 rounded-xl bg-orange-500/15 text-orange-500"><IconTimer size={20} /></div>
+                                    <h3 className="text-base font-bold text-slate-100">有氧训练收尾</h3>
+                                </div>
+                                <div className="flex items-center justify-between bg-slate-950/50 p-3 rounded-2xl border border-slate-800/80">
+                                    <span className="text-sm font-medium text-slate-400 ml-2">时长 (分钟)</span>
+                                    <input type="number" placeholder="0" value={data.logs[activeTab].current.cardio} onChange={(e) => handleCardioChange(e.target.value)} className="w-24 bg-slate-800 border border-slate-700 text-white text-lg font-bold rounded-xl py-2 px-3 text-center focus:outline-none focus:border-orange-500" />
+                                </div>
+                            </div>
+
+                            {/* 今日总结数据 */}
+                            <div className="mx-4 mt-6 mb-6 p-1 rounded-3xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700/50">
+                                <div className="bg-slate-950/80 rounded-[22px] p-5">
+                                    <h3 className="text-center text-sm font-bold text-slate-400 mb-4 flex items-center justify-center gap-2"><span>📊</span> 训练数据预估看板</h3>
+                                    <div className="grid grid-cols-4 gap-2 divide-x divide-slate-800 text-center">
+                                        <div className="flex flex-col items-center"><span className="text-xl font-black text-white">{summary.totalSets}</span><span className="text-[9px] text-slate-500 font-bold mt-1">组数</span></div>
+                                        <div className="flex flex-col items-center"><span className={`text-xl font-black ${theme.color}`}>{summary.totalVolume}</span><span className="text-[9px] text-slate-500 font-bold mt-1">容量(KG)</span></div>
+                                        <div className="flex flex-col items-center"><span className="text-xl font-black text-orange-400">{summary.cardio || 0}</span><span className="text-[9px] text-slate-500 font-bold mt-1">有氧(分)</span></div>
+                                        <div className="flex flex-col items-center"><span className="text-xl font-black text-rose-500 flex items-center"><IconFlame size={12}/>{summary.calories}</span><span className="text-[9px] text-slate-500 font-bold mt-1">热量(kcal)</span></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 打卡按钮 */}
+                            <div className="px-4 mb-8">
+                                <button onClick={saveToHistory} disabled={currentExercises.length === 0} className={`w-full py-4 rounded-2xl flex items-center justify-center gap-2 bg-gradient-to-r ${theme.btnBg} text-white font-bold text-lg shadow-[0_4px_20px_rgba(0,0,0,0.3)] active:scale-95 transition-transform disabled:opacity-50 disabled:active:scale-100`}>
+                                    <IconCheck size={22} strokeWidth={3} /> 完成并封存记录
+                                </button>
+                            </div>
+                        </main>
+
+                        {/* === 底部全局导航 === */}
+                        <div className="absolute bottom-6 w-full px-5 pt-16 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent z-10 pointer-events-none">
+                            <nav className="bg-slate-800/95 backdrop-blur-xl border border-slate-700/80 rounded-full p-2 flex justify-between items-center shadow-2xl relative pointer-events-auto">
+                                <button onClick={() => setActiveTab('push')} className={`relative flex-1 flex flex-col items-center justify-center py-2.5 rounded-full transition-all duration-300 ${activeTab === 'push' ? 'bg-rose-500/15' : 'hover:bg-slate-700/50'}`}>
+                                    {activeTab === 'push' && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 bg-rose-500 rounded-b-full shadow-[0_0_8px_#f43f5e]"></span>}
+                                    <span className={`text-sm font-black tracking-widest ${activeTab === 'push' ? 'text-rose-500' : 'text-slate-400'}`}>推日</span>
+                                </button>
+                                <button onClick={() => setActiveTab('pull')} className={`relative flex-1 flex flex-col items-center justify-center py-2.5 rounded-full transition-all duration-300 ${activeTab === 'pull' ? 'bg-sky-500/15' : 'hover:bg-slate-700/50'}`}>
+                                    {activeTab === 'pull' && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 bg-sky-500 rounded-b-full shadow-[0_0_8px_#0ea5e9]"></span>}
+                                    <span className={`text-sm font-black tracking-widest ${activeTab === 'pull' ? 'text-sky-500' : 'text-slate-400'}`}>拉日</span>
+                                </button>
+                                <button onClick={() => setActiveTab('legs')} className={`relative flex-1 flex flex-col items-center justify-center py-2.5 rounded-full transition-all duration-300 ${activeTab === 'legs' ? 'bg-emerald-500/15' : 'hover:bg-slate-700/50'}`}>
+                                    {activeTab === 'legs' && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 bg-emerald-500 rounded-b-full shadow-[0_0_8px_#10b981]"></span>}
+                                    <span className={`text-sm font-black tracking-widest ${activeTab === 'legs' ? 'text-emerald-500' : 'text-slate-400'}`}>腿日</span>
+                                </button>
+                            </nav>
+                        </div>
+
+                        {/* === 各类弹窗 === */}
+                        {showConfigModal && <ConfigModal />}
+                        {showSettingsModal && <SettingsModal />}
+
+                        {/* 历史记录大弹窗 */}
+                        {showHistoryModal && (
+                            <div className="absolute inset-0 z-40 bg-slate-950 flex flex-col modal-enter">
+                                <div className="pt-8 pb-4 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+                                    <button onClick={() => setShowHistoryModal(false)} className="p-2 bg-slate-800 rounded-full text-slate-300"><IconChevronLeft size={20} /></button>
+                                    <h2 className="text-lg font-bold text-white">[{theme.title}] 档案库</h2>
+                                    <div className="w-9"></div>
+                                </div>
+                                <div className="flex-1 overflow-y-auto p-4 bg-black pb-12">
+                                    {data.logs[activeTab].history.length === 0 ? (
+                                        <div className="text-center text-slate-500 mt-20"><IconHistory size={48} className="mx-auto mb-4 opacity-30" /><p>暂无打卡记录</p></div>
+                                    ) : (
+                                        <div className="flex flex-col gap-4">
+                                            {data.logs[activeTab].history.map((record, idx) => (
+                                                <div key={record.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg relative">
+                                                    {idx === 0 && <span className={`absolute top-0 right-0 px-2 py-1 text-[10px] font-bold text-white rounded-bl-lg rounded-tr-2xl ${theme.bgColor}`}>最新</span>}
+                                                    <div className="flex justify-between items-center mb-3">
+                                                        <div className="text-sm font-bold text-slate-300 flex items-center gap-2"><IconCheck size={16} className={theme.color}/>{record.date}</div>
+                                                        <div className="text-[10px] font-bold text-rose-500 bg-rose-500/10 px-2 py-1 rounded-md">🔥 {record.summary.calories} kcal</div>
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-2 text-center mb-3 pb-3 border-b border-slate-800/80">
+                                                        <div className="flex flex-col"><span className="text-base font-black text-white">{record.summary.totalSets}</span><span className="text-[9px] text-slate-500 font-bold">总组数</span></div>
+                                                        <div className="flex flex-col"><span className={`text-base font-black ${theme.color}`}>{record.summary.totalVolume}</span><span className="text-[9px] text-slate-500 font-bold">容量(KG)</span></div>
+                                                        <div className="flex flex-col"><span className="text-base font-black text-orange-400">{record.summary.cardio}</span><span className="text-[9px] text-slate-500 font-bold">有氧(分)</span></div>
+                                                    </div>
+                                                    <div className="flex flex-col gap-1.5">
+                                                        {record.selectedIds && record.selectedIds.map(exId => {
+                                                            const sets = record.data.exercises[exId];
+                                                            const exName = getExerciseById(activeTab, exId)?.name || '未知动作';
+                                                            if(!sets) return null;
+                                                            const validSets = sets.filter(s => s && s.weight && s.reps);
+                                                            if(validSets.length === 0) return null;
+                                                            return (
+                                                                <div key={exId} className="flex justify-between items-start gap-4 text-[11px]">
+                                                                    <span className="text-slate-400 font-bold whitespace-nowrap">{exName}</span>
+                                                                    <span className="text-slate-500 text-right">{validSets.map(s => `${s.weight}kg×${s.reps}`).join(', ')}</span>
+                                                                </div>
+                                                            )
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 放大动画大弹窗 */}
+                        {enlargedAnim && (
+                            <div className="absolute inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 fade-enter" onClick={() => setEnlargedAnim(null)}>
+                                <div className="w-full max-w-sm bg-slate-900 rounded-3xl p-6 border border-slate-700 shadow-2xl relative overflow-hidden" onClick={e => e.stopPropagation()}>
+                                    <button onClick={() => setEnlargedAnim(null)} className="absolute top-4 right-4 text-slate-500 bg-slate-800 p-2 rounded-full">✕</button>
+                                    <h3 className="text-xl font-bold text-white mb-2 text-center mt-2">{enlargedAnim.name}</h3>
+                                    <div className="flex justify-center mb-6"><StarRating rating={enlargedAnim.rating} size={16} /></div>
+                                    <div className="h-48 w-full bg-slate-950 rounded-2xl border border-slate-800 p-4">
+                                        <StickmanAnimation type={enlargedAnim.animType} color={enlargedAnim.color} />
+                                    </div>
+                                    <div className="mt-6 bg-slate-800/50 p-4 rounded-xl border border-slate-800">
+                                        <p className="text-sm text-slate-300 leading-relaxed"><span className="font-bold text-white">发力要领：</span>{enlargedAnim.trajectory}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Toast 提示 */}
+                        {toast.show && (
+                            <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-indigo-600 text-white px-4 py-3 rounded-2xl shadow-2xl z-[100] font-bold text-sm text-center border border-indigo-400 animate-bounce-toast">
+                                {toast.msg}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
